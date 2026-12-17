@@ -1,178 +1,206 @@
-import { Content } from "antd/es/layout/layout";
-import { RightOutlined, FileExcelFilled } from "@ant-design/icons";
-import { Button, Image } from "antd";
+"use client";
 
-const MediaBox = ({height}: {height: string}) => {
+import { Button, Empty, Spin, Tabs, message } from "antd";
+import {
+  DownloadOutlined,
+  FileOutlined,
+  FilePdfOutlined,
+  LinkOutlined,
+} from "@ant-design/icons";
+import { useSelector } from "react-redux";
+import { RootState } from "../store/store";
+import { useGetChatroomMediaQuery } from "../store/api/chatroom.api";
+import { downloadAuthorizedFile } from "../store/api/message.api";
+import { formatFileSize, formatRelativeLastSeen } from "../utils/formatTo12HourTime";
+import AuthorizedImage from "./_components/AuthorizedImage";
+import UserAvatar from "./_components/UserAvatar";
+
+interface MediaAttachmentItem {
+  id: string;
+  originalName: string;
+  mimeType: string;
+  size: number;
+  url: string;
+  createdAt?: string;
+}
+
+interface MediaLinkItem {
+  url: string;
+  messageId: string;
+  createdAt?: string;
+}
+
+const MediaBox = ({ height }: { height: string }) => {
+  const userChat = useSelector((state: RootState) => state.chat.userChat);
+  const chatUser = useSelector((state: RootState) => state.chat.chatUser);
+  const [msgApi, contextHolder] = message.useMessage();
+
+  const { data, isLoading } = useGetChatroomMediaQuery(userChat?.id || "", {
+    skip: !userChat?.id,
+  });
+
+  const images: MediaAttachmentItem[] = data?.data?.images || [];
+  const files: MediaAttachmentItem[] = data?.data?.files || [];
+  const links: MediaLinkItem[] = data?.data?.links || [];
+
+  const handleDownload = async (url: string, name: string) => {
+    try {
+      await downloadAuthorizedFile(url, name);
+    } catch {
+      msgApi.error("Failed to download file");
+    }
+  };
+
+  if (!userChat || !chatUser) {
+    return (
+      <div
+        className="h-full bg-white border-l border-gray-200 flex items-center justify-center p-6 text-center text-gray-400 text-sm"
+        style={{ height }}
+      >
+        Select a conversation to view shared media, files, and links.
+      </div>
+    );
+  }
+
   return (
-    <div className={`h-[${height}] overflow-y-auto`}>
-      <Content
-        style={{
-          background: "white",
-          padding: "30px 20px",
-          height: "fit-content",
-        }}
-      >
-        <div className="flex justify-between">
-          <div className="flex gap-3.5 items-end">
-            <h4 className="text-lg font-semibold">Media</h4>
-            <p className="text-sm text-gray-500">38</p>
-          </div>
-          <Button type="text">
-            View All <RightOutlined />
-          </Button>
+    <div
+      className="bg-white border-l border-gray-200 overflow-y-auto p-5"
+      style={{ height }}
+    >
+      {contextHolder}
+      {/* Contact info summary */}
+      <div className="flex flex-col items-center text-center pb-5 border-b border-gray-100">
+        <UserAvatar user={chatUser} size={68} />
+        <h3 className="mt-3 text-base font-semibold text-gray-900">
+          {chatUser.name}
+        </h3>
+        {chatUser.username && (
+          <p className="text-xs text-gray-400">@{chatUser.username}</p>
+        )}
+        <p className="text-xs text-gray-500 mt-1">
+          {chatUser.isOnline
+            ? chatUser.availability || "Online"
+            : formatRelativeLastSeen(chatUser.lastSeen || chatUser.lastActive)}
+        </p>
+        {chatUser.customStatus && (
+          <p className="text-xs text-[#6D42D8] mt-1">{chatUser.customStatus}</p>
+        )}
+        {chatUser.bio && (
+          <p className="text-xs text-gray-500 mt-2 line-clamp-3">
+            {chatUser.bio}
+          </p>
+        )}
+      </div>
+
+      {isLoading ? (
+        <div className="py-10 flex justify-center">
+          <Spin />
         </div>
-
-        <div className="flex gap-4 mt-5">
-          <Image
-            src="https://media.istockphoto.com/id/1209793467/photo/crash-tesh-dummy-in-car.jpg?s=612x612&w=0&k=20&c=exV6ExZZ-wIS_lmRicJZf8Xtn8mzDEt4TczkATuqx48="
-            alt="media image"
-            width={100}
-            height={80}
-            className="rounded-lg hover:scale-105 transition-transform cursor-pointer object-cover"
-          />
-          <Image
-            src="https://media.istockphoto.com/id/1209793467/photo/crash-tesh-dummy-in-car.jpg?s=612x612&w=0&k=20&c=exV6ExZZ-wIS_lmRicJZf8Xtn8mzDEt4TczkATuqx48="
-            alt="media image"
-            width={100}
-            height={80}
-            className="rounded-lg hover:scale-105 transition-transform cursor-pointer object-cover"
-          />
-          <Image
-            src="https://media.istockphoto.com/id/1209793467/photo/crash-tesh-dummy-in-car.jpg?s=612x612&w=0&k=20&c=exV6ExZZ-wIS_lmRicJZf8Xtn8mzDEt4TczkATuqx48="
-            alt="media image"
-            width={100}
-            height={80}
-            className="rounded-lg hover:scale-105 transition-transform cursor-pointer object-cover"
-          />
-        </div>
-      </Content>
-
-      <Content
-        style={{
-          background: "white",
-          padding: "30px 20px",
-          height: "fit-content",
-        }}
-      >
-        <div className="flex justify-between">
-          <div className="flex gap-3.5 items-end">
-            <h4 className="text-lg font-semibold">Link</h4>
-            <p className="text-sm text-gray-500">38</p>
-          </div>
-          <Button type="text">
-            View All <RightOutlined />
-          </Button>
-        </div>
-
-        <div>
-          <div className="border border-gray-300 rounded-lg mt-5">
-            <div className="flex gap-5 p-4">
-              <img
-                src="https://www.google.com/images/branding/googlelogo/2x/googlelogo_color_272x92dp.png"
-                alt="link image"
-                className="h-[50px] w-[50px] rounded-lg hover:scale-105 transition-transform cursor-pointer object-cover"
-              />
-
-              <p className="text-sm break-all overflow-hidden">
-                https://www.google.com/images/branding/googlelogo/2x/googlelogo_color_272x92dp.png
-              </p>
-            </div>
-
-            <Button
-              type="text"
-              size="large"
-              style={{
-                borderTop: "1px solid #D1D5DB", // Tailwind's border-gray-300 hex value
-                borderRadius: "0px",
-                padding: "4px",
-                color: "#6D42D8",
-                fontWeight: "600",
-              }}
-              className="text-base font-semibold w-full p-4 border-t"
-            >
-              View Messages <RightOutlined color="gray" />
-            </Button>
-          </div>
-          <div className="border border-gray-300 rounded-lg mt-5">
-            <div className="flex gap-5 p-4 ">
-              <img
-                src="https://www.google.com/images/branding/googlelogo/2x/googlelogo_color_272x92dp.png"
-                alt="link image"
-                className="h-[50px] w-[50px] rounded-lg hover:scale-105 transition-transform cursor-pointer object-cover"
-              />
-
-              <p className="text-sm break-all overflow-hidden">
-                https://www.google.com/images/branding/googlelogo/2x/googlelogo_color_272x92dp.png
-              </p>
-            </div>
-
-            <Button
-              type="text"
-              size="large"
-              style={{
-                borderTop: "1px solid #D1D5DB", // Tailwind's border-gray-300 hex value
-                borderRadius: "0px",
-                padding: "4px",
-                color: "#6D42D8",
-                fontWeight: "600",
-              }}
-              className="text-base font-semibold w-full p-4 border-t"
-            >
-              View Messages <RightOutlined color="gray" />
-            </Button>
-          </div>
-        </div>
-      </Content>
-
-      <Content
-        style={{
-          background: "white",
-          padding: "30px 20px",
-          height: "fit-content",
-        }}
-      >
-        <div className="flex justify-between">
-          <div className="flex gap-3.5 items-end">
-            <h4 className="text-lg font-semibold">Files</h4>
-            <p className="text-sm text-gray-500">38</p>
-          </div>
-          <Button type="text">
-            View All <RightOutlined />
-          </Button>
-        </div>
-
-        <div>
-          <div className="flex gap-5 items-center mt-5">
-            <button className="px-3 py-2 rounded-lg bg-[#F6F6FA]">
-              <FileExcelFilled style={{ fontSize: 30 }} />
-            </button>
-
-            <div>
-              <h3 className="text-lg font-semibold">Video_02-24-22.mp4</h3>
-
-              <div className="flex gap-5 mt-2">
-                <p className="text-sm text-gray-500">2.5 MB</p>
-                <p className="text-sm text-gray-500">06 Feb 2022</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex gap-5 items-center mt-5">
-            <button className="px-3 py-2 rounded-lg bg-[#F6F6FA]">
-              <FileExcelFilled style={{ fontSize: 30 }} />
-            </button>
-
-            <div>
-              <h3 className="text-lg font-semibold">Video_02-24-22.mp4</h3>
-
-              <div className="flex gap-5 mt-2">
-                <p className="text-sm text-gray-500">2.5 MB</p>
-                <p className="text-sm text-gray-500">06 Feb 2022</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </Content>
+      ) : (
+        <Tabs
+          className="mt-4"
+          defaultActiveKey="media"
+          items={[
+            {
+              key: "media",
+              label: `Media (${images.length})`,
+              children:
+                images.length === 0 ? (
+                  <Empty
+                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    description="No shared images"
+                  />
+                ) : (
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {images.map((img) => (
+                      <div
+                        key={img.id}
+                        className="rounded-lg overflow-hidden border border-gray-100"
+                      >
+                        <AuthorizedImage
+                          url={img.url}
+                          alt={img.originalName}
+                          width="100%"
+                          height={96}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                ),
+            },
+            {
+              key: "files",
+              label: `Files (${files.length})`,
+              children:
+                files.length === 0 ? (
+                  <Empty
+                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    description="No shared files"
+                  />
+                ) : (
+                  <div className="space-y-3">
+                    {files.map((file) => (
+                      <div
+                        key={file.id}
+                        className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#F8F8F9] border border-gray-100"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {file.mimeType === "application/pdf" ? (
+                            <FilePdfOutlined className="text-xl text-red-500" />
+                          ) : (
+                            <FileOutlined className="text-xl text-[#6D42D8]" />
+                          )}
+                          <div className="min-w-0">
+                            <p className="text-xs font-medium text-gray-800 truncate">
+                              {file.originalName}
+                            </p>
+                            <p className="text-[11px] text-gray-400">
+                              {formatFileSize(file.size)}
+                            </p>
+                          </div>
+                        </div>
+                        <Button
+                          type="text"
+                          size="small"
+                          icon={<DownloadOutlined />}
+                          onClick={() => handleDownload(file.url, file.originalName)}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                ),
+            },
+            {
+              key: "links",
+              label: `Links (${links.length})`,
+              children:
+                links.length === 0 ? (
+                  <Empty
+                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    description="No shared links"
+                  />
+                ) : (
+                  <div className="space-y-2.5">
+                    {links.map((link, idx) => (
+                      <a
+                        key={`${link.messageId}-${idx}`}
+                        href={link.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-start gap-2.5 p-2.5 rounded-xl border border-gray-200 hover:border-[#6D42D8]/40 transition-colors"
+                      >
+                        <LinkOutlined className="text-[#6D42D8] mt-0.5" />
+                        <span className="text-xs text-[#6D42D8] break-all">
+                          {link.url}
+                        </span>
+                      </a>
+                    ))}
+                  </div>
+                ),
+            },
+          ]}
+        />
+      )}
     </div>
   );
 };

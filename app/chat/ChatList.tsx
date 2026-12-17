@@ -1,217 +1,274 @@
-import { Avatar, Badge, Input } from "antd";
-import { CheckOutlined, SearchOutlined, UserOutlined } from "@ant-design/icons";
-import { useRef, useState } from "react";
+"use client";
+
+import { Badge, Empty, Input, Spin } from "antd";
+import { CheckOutlined, SearchOutlined } from "@ant-design/icons";
+import { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { RootState } from "../store/store";
-import { TUser } from "../signup/SignupForm";
+import { useSearchUsersQuery } from "../store/api/auth.api";
 import {
   useChatroomListQuery,
   useCreateChatroomMutation,
 } from "../store/api/chatroom.api";
-import { TChatRoom, TMessage } from "../types";
+import { useGetFriendsQuery } from "../store/api/friend.api";
 import { setUserChat } from "../store/features/chatSlice";
+import { TChatRoom, TMessage, TUser } from "../types";
 import { formatTo12HourTime } from "../utils/formatTo12HourTime";
-// import { io, Socket } from "socket.io-client";
+import UserAvatar from "./_components/UserAvatar";
 
 const ChatList = () => {
-  const sliderRef = useRef<HTMLDivElement>(null);
-  const [isDragging, setIsDragging] = useState(false);
-  const [startX, setStartX] = useState(0);
-  const [scrollLeft, setScrollLeft] = useState(0);
-  const users = useSelector((state: RootState) => state.auth.onlineUsers);
+  const [search, setSearch] = useState("");
   const user = useSelector((state: RootState) => state.auth.user);
-  const [createChatroom] = useCreateChatroomMutation();
-  const { data: chatroomList } = useChatroomListQuery(1);
+  const activeChatId = useSelector(
+    (state: RootState) => state.chat.userChat?.id,
+  );
+  const typingByRoom = useSelector(
+    (state: RootState) => state.chat.typingByRoom,
+  );
+  const onlineUsersList = useSelector(
+    (state: RootState) => state.auth.onlineUsers,
+  );
   const dispatch = useDispatch();
-  // const socketRef = useRef<Socket | null>(null);
 
-  const handleMouseDown = (e: React.MouseEvent) => {
-    if (!sliderRef.current) return;
-    setIsDragging(true);
-    setStartX(e.pageX - sliderRef.current.offsetLeft);
-    setScrollLeft(sliderRef.current.scrollLeft);
-  };
+  const [createChatroom] = useCreateChatroomMutation();
+  const {
+    data: chatroomList,
+    isLoading,
+    refetch,
+  } = useChatroomListQuery(search.trim() || undefined);
+  const { data: friendsRes } = useGetFriendsQuery(undefined);
+  const { data: userSearchRes } = useSearchUsersQuery(search, {
+    skip: search.trim().length < 2,
+  });
 
-  const handleMouseLeave = () => {
-    setIsDragging(false);
-  };
+  useEffect(() => {
+    refetch();
+  }, [refetch]);
 
-  const handleMouseUp = () => {
-    setIsDragging(false);
-  };
+  const friends: TUser[] = friendsRes?.data || [];
+  const onlineFriends = friends.filter((f) => f.isOnline);
+  const onlineStrip =
+    onlineFriends.length > 0 ? onlineFriends : onlineUsersList;
 
+  const rooms: Array<
+    TChatRoom & {
+      usersData: TUser[];
+      latestMessage: TMessage[];
+      unreadCount?: number;
+    }
+  > = chatroomList?.data || [];
 
-  const handleMouseMove = (e: React.MouseEvent) => {
-    if (!isDragging || !sliderRef.current) return;
-    e.preventDefault();
-    const x = e.pageX - sliderRef.current.offsetLeft;
-    const walk = (x - startX) * 2;
-    sliderRef.current.scrollLeft = scrollLeft - walk;
-  };
-
-  const handleChatRoom = async (userId: string) => {
+  const handleOpenChat = async (targetUserId: string) => {
+    if (!targetUserId) return;
     try {
-      const chatBox = document.getElementById('chat_box');
-      const chatList = document.getElementById('chat_list');
-      const result: { data: TChatRoom } = await createChatroom({
-        userId,
-      }).unwrap();
-
-      dispatch(setUserChat(result?.data));
-
-      if(chatBox?.classList.contains('hidden')) {
-        chatBox?.classList.remove('hidden');
+      const result = await createChatroom({ userId: targetUserId }).unwrap();
+      if (result?.data) {
+        dispatch(
+          setUserChat({
+            ...result.data,
+            user: user as TUser,
+          }),
+        );
       }
-
-      if(!chatList?.classList.contains('hidden')) {
-        chatList?.classList.add('hidden');
-      }
+      refetch();
     } catch (err) {
-      console.log(err);
+      console.error("Failed opening conversation:", err);
     }
   };
 
+  const searchedUsers: TUser[] =
+    search.trim().length >= 2 ? userSearchRes?.data || [] : [];
+
   return (
-    <div className="h-screen overflow-y-auto px-10 pt-12 border-l border-gray-200">
-      <div className="2xl:block flex items-center 2xl:gap-0 gap-5">
-        <h1 className="md:text-4xl sm:text-3xl text-xl font-semibold">Chat</h1>
-
-        <Input
-          className="
-          bg-[#F8F8F9]       
-            !p-[10px]        
-            2xl:!p-[16px]     
-            2xl:mt-[40px]   
-            !text-[15px]         
-            md:!text-[16px]      
-            2xl:!text-[20px]     
-          "
-          size="large"
-          placeholder="Search people or message"
-          prefix={
-            <SearchOutlined
-              className="
-                !text-[20px]         
-                md:!text-[22px]      
-                2xl:!text-[28px]
-                "
-              style={{ color: "gray" }}
-            />
-          }
-        />
+    <div className="h-full flex flex-col bg-white border-r border-gray-200 px-5 pt-6 pb-4 overflow-hidden">
+      <div className="flex items-center justify-between gap-3 mb-4 flex-shrink-0">
+        <h1 className="text-2xl font-semibold text-gray-900">Chats</h1>
+        <span className="text-xs px-2.5 py-1 rounded-full bg-[#6D42D8]/10 text-[#6D42D8] font-medium">
+          {rooms.length} conversations
+        </span>
       </div>
 
-      <div className="relative">
-        <h2 className="text-xl font-semibold mt-6">Online</h2>
-        <div
-          ref={sliderRef}
-          className="mt-4 w-full flex gap-5 overflow-x-auto select-none cursor-grab active:cursor-grabbing"
-          style={{ scrollbarWidth: "none" }}
-          onMouseDown={handleMouseDown}
-          onMouseLeave={handleMouseLeave}
-          onMouseUp={handleMouseUp}
-          onMouseMove={handleMouseMove}
-        >
-          {users?.map((user: TUser) => (
-            <div
-              onClick={() => handleChatRoom(user?.id as string)}
-              key={user?.id}
-              className="flex-shrink-0"
-            >
-              <div className="flex justify-center">
-                <Badge
-                  dot
-                  style={{ height: "10px", width: "10px" }}
-                  color="green"
-                  offset={[-5, 50]}
-                >
-                  <Avatar
-                    size={55}
-                    icon={<UserOutlined />}
-                    className="hover:scale-105 transition-transform mx-auto"
-                  />
-                </Badge>
-              </div>
-              <p className="text-sm mt-3 font-poppins">{user?.name}</p>
-            </div>
-          ))}
+      <Input
+        allowClear
+        size="large"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        placeholder="Search conversations or people..."
+        prefix={<SearchOutlined className="text-gray-400" />}
+        className="!bg-[#F8F8F9] !rounded-xl !border-none mb-5 flex-shrink-0"
+      />
+
+      {/* Online Contacts Strip */}
+      {onlineStrip.length > 0 && (
+        <div className="mb-5 flex-shrink-0">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-3">
+            Online Now ({onlineStrip.length})
+          </h2>
+          <div className="flex gap-4 overflow-x-auto hide-scrollbar pb-1">
+            {onlineStrip.map((person) => (
+              <button
+                key={person.id}
+                type="button"
+                onClick={() => handleOpenChat(person.id)}
+                className="flex flex-col items-center gap-1.5 flex-shrink-0 cursor-pointer group"
+              >
+                <UserAvatar
+                  user={person}
+                  size={48}
+                  className="group-hover:scale-105 transition-transform"
+                />
+                <span className="text-xs text-gray-700 font-medium max-w-[60px] truncate">
+                  {person.name.split(" ")[0]}
+                </span>
+              </button>
+            ))}
+          </div>
         </div>
+      )}
 
-        <style jsx>{`
-          .overflow-x-auto::-webkit-scrollbar {
-            display: none;
-          }
-        `}</style>
-      </div>
+      {/* Conversations List */}
+      <div className="flex-1 overflow-y-auto hide-scrollbar space-y-1.5">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">
+          Recent Messages
+        </h2>
 
-      <div className="mt-7">
-        <h2 className="text-xl font-semibold ">Messages</h2>
+        {isLoading ? (
+          <div className="py-10 flex justify-center">
+            <Spin />
+          </div>
+        ) : rooms.length === 0 ? (
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description={
+              search
+                ? "No matching conversations"
+                : "No conversations yet. Search people or add friends to start chatting!"
+            }
+          />
+        ) : (
+          rooms.map((chatRoom) => {
+            const peer = chatRoom.usersData?.find(
+              (u) => u.id !== user?.id,
+            );
+            const latest = chatRoom.latestMessage?.[0];
+            const unreadCount = chatRoom.unreadCount || 0;
+            const isActive = chatRoom.id === activeChatId;
+            const isTyping = Boolean(
+              peer?.id && typingByRoom[chatRoom.id]?.includes(peer.id),
+            );
+            const isLatestFromMe = latest?.sender === user?.id;
 
-        <div className="mt-5 w-full space-y-8">
-          {chatroomList?.data?.map(
-            (
-              chatRoom: TChatRoom & {
-                usersData: TUser[];
-                latestMessage: (TMessage & { createdAt: Date })[];
+            let preview = "Start a conversation";
+            if (isTyping) {
+              preview = "Typing...";
+            } else if (latest) {
+              if (latest.isDeleted) {
+                preview = "Message deleted";
+              } else if (latest.content) {
+                preview = latest.content;
+              } else if (latest.attachments?.length) {
+                preview =
+                  latest.attachments[0].category === "image"
+                    ? "Sent a photo"
+                    : `Sent ${latest.attachments[0].originalName}`;
               }
-            ) => {
-              const chatUser = chatRoom?.usersData?.find(
-                (ctUser: TUser) =>
-                  typeof ctUser !== "string" && ctUser?.id !== user?.id
-              );
-              const dotColor =
-                chatUser?.status === "online" ? "green" : "white";
-              return (
-                <div
-                  key={chatRoom?.id}
-                  onClick={() => handleChatRoom(chatUser?.id as string)}
-                  className="flex gap-4 cursor-pointer"
-                >
-                  <Badge
-                    dot
-                    style={{ height: "10px", width: "10px" }}
-                    color={dotColor}
-                    offset={[-5, 50]}
-                  >
-                    <Avatar
-                      size={55}
-                      icon={<UserOutlined />}
-                      className="hover:scale-105 transition-transform"
-                    />
-                  </Badge>
+            }
 
-                  <div className="flex-1 border-b border-gray-200 pb-3">
-                    <div className="flex justify-between items-center mb-1">
-                      <h4 className="2xl:text-lg md:text-base text-sm font-semibold">
-                        {(chatUser as TUser)?.name}
-                      </h4>
+            return (
+              <div
+                key={chatRoom.id}
+                onClick={() => peer?.id && handleOpenChat(peer.id)}
+                className={`flex items-center gap-3 p-3 rounded-2xl cursor-pointer transition-colors ${
+                  isActive
+                    ? "bg-[#6D42D8]/10 border border-[#6D42D8]/20"
+                    : unreadCount > 0
+                      ? "bg-[#F8F8FA] hover:bg-gray-100"
+                      : "hover:bg-gray-50"
+                }`}
+              >
+                <UserAvatar user={peer} size={48} />
 
-                      <p className="2xl:text-sm md:text-xs text-[10px] ml-auto">
-                        {formatTo12HourTime(
-                          chatRoom?.latestMessage[0]?.createdAt as Date
-                        )}
+                <div className="flex-1 min-w-0">
+                  <div className="flex justify-between items-center gap-2">
+                    <h4 className="text-sm font-semibold text-gray-900 truncate">
+                      {peer?.name || "Unknown User"}
+                    </h4>
+                    <span className="text-[11px] text-gray-400 flex-shrink-0">
+                      {formatTo12HourTime(latest?.createdAt)}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 mt-1">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      {isLatestFromMe && !isTyping && (
+                        <span
+                          className={`inline-flex items-center text-[11px] flex-shrink-0 ${
+                            latest?.isSeen || latest?.status === "read"
+                              ? "text-[#6D42D8]"
+                              : "text-gray-400"
+                          }`}
+                        >
+                          <CheckOutlined />
+                          {(latest?.isSeen ||
+                            latest?.status === "delivered" ||
+                            latest?.status === "read") && (
+                            <CheckOutlined className="-ml-1.5" />
+                          )}
+                        </span>
+                      )}
+                      <p
+                        className={`text-xs truncate ${
+                          isTyping
+                            ? "text-[#F1674A] font-medium"
+                            : unreadCount > 0
+                              ? "text-gray-900 font-semibold"
+                              : "text-gray-500"
+                        }`}
+                      >
+                        {preview}
                       </p>
                     </div>
 
-                    <div className={`flex gap-3 items-center`}>
-                      <div className="relative text-[#F1674A]">
-                        <CheckOutlined />
-                        <CheckOutlined className="absolute top-0.5 left-1" />
-                      </div>
-
-                      <p className="2xl:text-sm md:text-xs text-[10px]">
-                        {chatRoom?.latestMessage[0]?.content?.length > 15
-                          ? chatRoom?.latestMessage[0]?.content.slice(0, 15) +
-                            "..."
-                          : chatRoom?.latestMessage[0]?.content}
-                      </p>
-                    </div>
+                    {unreadCount > 0 && (
+                      <Badge
+                        count={unreadCount}
+                        style={{ backgroundColor: "#6D42D8" }}
+                      />
+                    )}
                   </div>
                 </div>
-              );
-            }
-          )}
-        </div>
+              </div>
+            );
+          })
+        )}
+
+        {/* Quick People Search Results */}
+        {searchedUsers.length > 0 && (
+          <div className="pt-4 mt-4 border-t border-gray-100">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">
+              People Matching &ldquo;{search}&rdquo;
+            </h2>
+            <div className="space-y-1.5">
+              {searchedUsers.map((person) => (
+                <div
+                  key={person.id}
+                  onClick={() => handleOpenChat(person.id)}
+                  className="flex items-center gap-3 p-2.5 rounded-xl hover:bg-gray-50 cursor-pointer"
+                >
+                  <UserAvatar user={person} size={40} />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium text-gray-900 truncate">
+                      {person.name}
+                    </p>
+                    <p className="text-xs text-gray-400 truncate">
+                      @{person.username || person.email}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

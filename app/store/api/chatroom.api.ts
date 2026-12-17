@@ -11,12 +11,34 @@ const chatroomApi = baseApi.injectEndpoints({
       invalidatesTags: ["chatroom"],
     }),
     chatroomList: builder.query({
-      query: () => ({
-        url: "/chatroom/list",
+      query: (search?: string) => ({
+        url: search
+          ? `/chatroom/list?q=${encodeURIComponent(search)}`
+          : "/chatroom/list",
         method: "GET",
       }),
+      providesTags: ["chatroom"],
+    }),
+    getSingleChatroom: builder.query({
+      query: (chatRoomId: string) => ({
+        url: `/chatroom/${chatRoomId}`,
+        method: "GET",
+      }),
+      providesTags: ["chatroom"],
+    }),
+    getChatroomMedia: builder.query({
+      query: (chatRoomId: string) => ({
+        url: `/chatroom/${chatRoomId}/media`,
+        method: "GET",
+      }),
+      providesTags: ["messages"],
     }),
   }),
 });
 
-export const { useCreateChatroomMutation, useChatroomListQuery } = chatroomApi;
+export const {
+  useCreateChatroomMutation,
+  useChatroomListQuery,
+  useGetSingleChatroomQuery,
+  useGetChatroomMediaQuery,
+} = chatroomApi;

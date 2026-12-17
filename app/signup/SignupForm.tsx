@@ -1,44 +1,48 @@
 "use client";
 
-import { Button, Checkbox, Input, message } from "antd";
+import { Button, Input, message } from "antd";
 import { Controller, useForm } from "react-hook-form";
-import {
-  GoogleOutlined,
-  LockFilled,
-  MailFilled,
-  UserOutlined,
-} from "@ant-design/icons";
+import { LockFilled, MailFilled, UserOutlined } from "@ant-design/icons";
 import Link from "next/link";
 import { useSignupMutation } from "../store/api/auth.api";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
+import type { TUser } from "../types";
 
-export interface TUser {
-  id?: string;
+export type { TUser };
+
+interface SignupFields {
   name: string;
+  username?: string;
   email: string;
   password: string;
-  status?: "online" | "offline" | "away" | "busy";
-  lastActive?: Date;
 }
 
 const SignupForm = () => {
   const [messageApi, contextHolder] = message.useMessage();
-  const { control, handleSubmit, reset } = useForm<TUser>();
+  const { control, handleSubmit, reset } = useForm<SignupFields>();
   const [signup] = useSignupMutation();
+  const [submitting, setSubmitting] = useState(false);
   const router = useRouter();
-  const onSubmit = async (data: TUser) => {
+
+  const onSubmit = async (data: SignupFields) => {
     try {
+      setSubmitting(true);
       const key = "signup";
       messageApi.open({
         key,
         type: "loading",
-        content: "User data registering...",
+        content: "Creating your account...",
       });
+
       const formattedData = {
-        password: data?.password,
+        password: data.password,
         user: {
-          email: data?.email,
-          name: data?.name,
+          email: data.email.trim(),
+          name: data.name.trim(),
+          ...(data.username?.trim()
+            ? { username: data.username.trim().toLowerCase() }
+            : {}),
         },
       };
 
@@ -48,13 +52,20 @@ const SignupForm = () => {
         messageApi.open({
           key,
           type: "success",
-          content: "Register complete!",
+          content: "Account created! Redirecting to login...",
         });
         reset();
         router.push("/login");
       } else if (result?.error && "data" in result.error) {
-        const errorData = result.error.data as { message: string };
-        messageApi.open({ key, type: "error", content: errorData.message });
+        const errorData = result.error.data as {
+          message?: string;
+          errorSources?: Array<{ message?: string }>;
+        };
+        const detail =
+          errorData?.errorSources?.[0]?.message ||
+          errorData?.message ||
+          "Registration failed";
+        messageApi.open({ key, type: "error", content: detail });
       } else {
         messageApi.open({
           key,
@@ -63,33 +74,57 @@ const SignupForm = () => {
         });
       }
     } catch (err) {
-      console.log(err);
+      console.error(err);
+    } finally {
+      setSubmitting(false);
     }
   };
+
   return (
     <div className="mt-8">
       {contextHolder}
-      <form className="space-y-6" onSubmit={handleSubmit(onSubmit)}>
+      <form className="space-y-5" onSubmit={handleSubmit(onSubmit)}>
         <div>
           <label
             className="md:text-base text-sm font-semibold pb-2 inline-block"
             htmlFor="name"
           >
-            Name
+            Full Name
           </label>
           <Controller
             name="name"
             control={control}
+            rules={{ required: true }}
             render={({ field }) => (
               <Input
-                color="#6D42D8"
+                id="name"
                 size="large"
-                placeholder="Enter name"
+                placeholder="Enter your full name"
                 required
                 {...field}
-                prefix={
-                  <UserOutlined style={{ color: "#6D42D8" }} color="#6D42D8" />
-                }
+                prefix={<UserOutlined style={{ color: "#6D42D8" }} />}
+              />
+            )}
+          />
+        </div>
+
+        <div>
+          <label
+            className="md:text-base text-sm font-semibold pb-2 inline-block"
+            htmlFor="username"
+          >
+            Username <span className="text-xs font-normal text-gray-400">(optional)</span>
+          </label>
+          <Controller
+            name="username"
+            control={control}
+            render={({ field }) => (
+              <Input
+                id="username"
+                size="large"
+                placeholder="e.g. alex_dev"
+                {...field}
+                prefix={<span className="text-[#6D42D8] font-bold">@</span>}
               />
             )}
           />
@@ -105,16 +140,16 @@ const SignupForm = () => {
           <Controller
             name="email"
             control={control}
+            rules={{ required: true }}
             render={({ field }) => (
               <Input
-                color="#6D42D8"
+                id="email"
+                type="email"
                 size="large"
                 placeholder="Enter email"
-                {...field}
                 required
-                prefix={
-                  <MailFilled style={{ color: "#6D42D8" }} color="#6D42D8" />
-                }
+                {...field}
+                prefix={<MailFilled style={{ color: "#6D42D8" }} />}
               />
             )}
           />
@@ -130,12 +165,14 @@ const SignupForm = () => {
           <Controller
             name="password"
             control={control}
+            rules={{ required: true, minLength: 6 }}
             render={({ field }) => (
               <Input.Password
-                color="#6D42D8"
+                id="password"
                 size="large"
-                placeholder="Enter password"
+                placeholder="At least 6 characters"
                 required
+                minLength={6}
                 {...field}
                 prefix={<LockFilled style={{ color: "#6D42D8" }} />}
               />
@@ -143,14 +180,9 @@ const SignupForm = () => {
           />
         </div>
 
-        <div className="flex justify-between items-center">
-          <Checkbox>Remember me</Checkbox>
-
-          <Link href={"/forget-password"}>Forget password ?</Link>
-        </div>
-
         <Button
           htmlType="submit"
+          loading={submitting}
           variant="filled"
           size="large"
           style={{
@@ -161,23 +193,15 @@ const SignupForm = () => {
           }}
           className="w-full"
         >
-          Signup
+          Sign Up
         </Button>
+
         <p className="md:text-base text-sm font-light text-center">
-          Or Sign in With
+          Already have an account?{" "}
+          <Link href="/login" className="font-semibold text-[#6D42D8] hover:underline">
+            Login
+          </Link>
         </p>
-        <Button
-          size="large"
-          style={{
-            color: "#6D42D8",
-            fontWeight: "bold",
-            borderRadius: "100px",
-          }}
-          className="w-full"
-          icon={<GoogleOutlined />}
-        >
-          Google
-        </Button>
       </form>
     </div>
   );
