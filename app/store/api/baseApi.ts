@@ -5,5 +5,13 @@ export const baseApi = createApi({
   reducerPath: "baseApi",
   baseQuery: baseQueryWithAuth,
   endpoints: () => ({}),
-  tagTypes: ["user", "chatroom"],
+  tagTypes: [
+    "user",
+    "chatroom",
+    "messages",
+    "friends",
+    "friendRequests",
+    "notifications",
+    "calls",
+  ],
 });
