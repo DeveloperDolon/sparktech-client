@@ -47,7 +47,7 @@ export default function CallOverlay() {
     if (localVideoRef.current && localStream) {
       localVideoRef.current.srcObject = localStream;
     }
-  }, [localStream, callStatus]);
+  }, [localStream, callStatus, isCameraOff]);
 
   useEffect(() => {
     if (remoteVideoRef.current && remoteStream) {
@@ -56,7 +56,7 @@ export default function CallOverlay() {
     if (remoteAudioRef.current && remoteStream) {
       remoteAudioRef.current.srcObject = remoteStream;
     }
-  }, [remoteStream, callStatus]);
+  }, [remoteStream, callStatus, peerVideoEnabled]);
 
   useEffect(() => {
     const onFsChange = () => {
@@ -164,13 +164,84 @@ export default function CallOverlay() {
   return (
     <div
       ref={containerRef}
-      className="fixed inset-0 z-[1000] bg-[#0f0e17] text-white flex flex-col justify-between overflow-hidden"
+      className="fixed inset-0 z-[1000] h-[100dvh] w-screen bg-[#0f0e17] text-white overflow-hidden select-none"
     >
       {/* Hidden audio element ensures audio playback even when video is off */}
       <audio ref={remoteAudioRef} autoPlay playsInline />
 
+      {/* Main Media Area (always constrained to viewport) */}
+      <div className="absolute inset-0 flex items-center justify-center overflow-hidden">
+        {isVideoCall ? (
+          <>
+            <video
+              ref={remoteVideoRef}
+              autoPlay
+              playsInline
+              className={`absolute inset-0 w-full h-full object-cover ${
+                !remoteStream || !peerVideoEnabled || callStatus !== "connected"
+                  ? "hidden"
+                  : "block"
+              }`}
+            />
+
+            {(!remoteStream || !peerVideoEnabled || callStatus !== "connected") && (
+              <div className="relative z-10 flex flex-col items-center gap-4 px-4 text-center">
+                <UserAvatar
+                  user={activeCall.peerUser}
+                  size={120}
+                  showStatus={false}
+                />
+                <p className="text-lg font-medium">{activeCall.peerUser.name}</p>
+                <p className="text-sm text-gray-400">
+                  {callStatus === "connected" && !peerVideoEnabled
+                    ? "Camera is turned off"
+                    : statusText}
+                </p>
+              </div>
+            )}
+
+            {/* Local Preview PiP (positioned cleanly above bottom controls) */}
+            <div className="absolute bottom-28 right-4 sm:right-6 z-20 w-28 h-40 sm:w-44 sm:h-60 rounded-2xl overflow-hidden bg-gray-900 border-2 border-white/25 shadow-2xl">
+              {!isCameraOff && localStream ? (
+                <video
+                  ref={localVideoRef}
+                  autoPlay
+                  muted
+                  playsInline
+                  className="w-full h-full object-cover scale-x-[-1]"
+                />
+              ) : (
+                <div className="w-full h-full flex flex-col items-center justify-center text-xs text-gray-400 gap-1">
+                  <VideoCameraAddOutlined className="text-2xl" />
+                  <span>Camera Off</span>
+                </div>
+              )}
+            </div>
+          </>
+        ) : (
+          <div className="relative z-10 flex flex-col items-center justify-center gap-5 px-4 text-center">
+            <div className="relative flex items-center justify-center">
+              {callStatus !== "connected" && (
+                <span className="absolute w-36 h-36 rounded-full bg-[#6D42D8]/30 animate-ping" />
+              )}
+              <UserAvatar
+                user={activeCall.peerUser}
+                size={128}
+                showStatus={false}
+              />
+            </div>
+            <div>
+              <h2 className="text-2xl font-semibold">
+                {activeCall.peerUser.name}
+              </h2>
+              <p className="text-purple-300 mt-1 text-base">{statusText}</p>
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* Top Bar */}
-      <div className="relative z-20 flex items-center justify-between px-6 py-4 bg-gradient-to-b from-black/70 to-transparent">
+      <div className="absolute top-0 inset-x-0 z-30 flex items-center justify-between px-4 sm:px-6 py-4 bg-gradient-to-b from-black/80 via-black/40 to-transparent">
         <div className="flex items-center gap-3">
           <UserAvatar user={activeCall.peerUser} size={42} showStatus={false} />
           <div>
@@ -229,126 +300,90 @@ export default function CallOverlay() {
         )}
       </div>
 
-      {/* Main Media Area */}
-      <div className="relative flex-1 flex items-center justify-center">
-        {isVideoCall ? (
-          <>
-            <video
-              ref={remoteVideoRef}
-              autoPlay
-              playsInline
-              className={`w-full h-full object-cover ${
-                !remoteStream || !peerVideoEnabled || callStatus !== "connected"
-                  ? "hidden"
-                  : "block"
-              }`}
-            />
-
-            {(!remoteStream || !peerVideoEnabled || callStatus !== "connected") && (
-              <div className="flex flex-col items-center gap-4">
-                <UserAvatar
-                  user={activeCall.peerUser}
-                  size={120}
-                  showStatus={false}
-                />
-                <p className="text-lg font-medium">{activeCall.peerUser.name}</p>
-                <p className="text-sm text-gray-400">
-                  {callStatus === "connected" && !peerVideoEnabled
-                    ? "Camera is turned off"
-                    : statusText}
-                </p>
-              </div>
-            )}
-
-            {/* Local Preview PiP */}
-            <div className="absolute bottom-5 right-5 w-32 h-44 sm:w-44 sm:h-60 rounded-2xl overflow-hidden bg-gray-900 border-2 border-white/20 shadow-2xl">
-              {!isCameraOff && localStream ? (
-                <video
-                  ref={localVideoRef}
-                  autoPlay
-                  muted
-                  playsInline
-                  className="w-full h-full object-cover scale-x-[-1]"
-                />
-              ) : (
-                <div className="w-full h-full flex flex-col items-center justify-center text-xs text-gray-400 gap-1">
-                  <VideoCameraAddOutlined className="text-2xl" />
-                  <span>Camera Off</span>
-                </div>
-              )}
-            </div>
-          </>
-        ) : (
-          <div className="flex flex-col items-center justify-center gap-5 px-4 text-center">
-            <div className="relative flex items-center justify-center">
-              {callStatus !== "connected" && (
-                <span className="absolute w-36 h-36 rounded-full bg-[#6D42D8]/30 animate-ping" />
-              )}
-              <UserAvatar
-                user={activeCall.peerUser}
-                size={128}
-                showStatus={false}
-              />
-            </div>
-            <div>
-              <h2 className="text-2xl font-semibold">
-                {activeCall.peerUser.name}
-              </h2>
-              <p className="text-purple-300 mt-1 text-base">{statusText}</p>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Bottom Controls */}
-      <div className="relative z-20 flex items-center justify-center gap-5 py-6 bg-gradient-to-t from-black/80 to-transparent">
-        <Tooltip title={isMuted ? "Unmute microphone" : "Mute microphone"}>
-          <Button
-            shape="circle"
-            size="large"
-            onClick={toggleMute}
-            style={{
-              width: 56,
-              height: 56,
-              fontSize: 22,
-              background: isMuted ? "#ef4444" : "rgba(255,255,255,0.14)",
-              borderColor: "transparent",
-              color: "white",
-            }}
-            icon={isMuted ? <AudioMutedOutlined /> : <AudioOutlined />}
-          />
-        </Tooltip>
-
-        {isVideoCall && (
-          <Tooltip title={isCameraOff ? "Turn camera on" : "Turn camera off"}>
+      {/* Bottom Controls (always pinned at bottom of viewport) */}
+      <div className="absolute bottom-0 inset-x-0 z-30 flex items-center justify-center gap-5 sm:gap-7 py-5 pb-6 bg-gradient-to-t from-black/85 via-black/45 to-transparent">
+        <div className="flex flex-col items-center gap-1.5">
+          <Tooltip title={isMuted ? "Unmute microphone" : "Mute microphone"}>
             <Button
               shape="circle"
               size="large"
-              onClick={toggleCamera}
+              onClick={toggleMute}
               style={{
-                width: 56,
-                height: 56,
+                width: 54,
+                height: 54,
                 fontSize: 22,
-                background: isCameraOff ? "#ef4444" : "rgba(255,255,255,0.14)",
+                background: isMuted ? "#ef4444" : "rgba(255,255,255,0.18)",
                 borderColor: "transparent",
                 color: "white",
               }}
-              icon={<VideoCameraOutlined />}
+              icon={isMuted ? <AudioMutedOutlined /> : <AudioOutlined />}
             />
           </Tooltip>
+          <span className="text-[11px] text-gray-200">
+            {isMuted ? "Unmute" : "Mute"}
+          </span>
+        </div>
+
+        {isVideoCall && (
+          <div className="flex flex-col items-center gap-1.5">
+            <Tooltip title={isCameraOff ? "Turn camera on" : "Turn camera off"}>
+              <Button
+                shape="circle"
+                size="large"
+                onClick={toggleCamera}
+                style={{
+                  width: 54,
+                  height: 54,
+                  fontSize: 22,
+                  background: isCameraOff ? "#ef4444" : "rgba(255,255,255,0.18)",
+                  borderColor: "transparent",
+                  color: "white",
+                }}
+                icon={<VideoCameraOutlined />}
+              />
+            </Tooltip>
+            <span className="text-[11px] text-gray-200">
+              {isCameraOff ? "Start Video" : "Stop Video"}
+            </span>
+          </div>
         )}
 
-        <Tooltip title="End call">
-          <Button
-            shape="circle"
-            size="large"
-            danger
-            type="primary"
-            onClick={() => endCurrentCall("hangup")}
-            style={{ width: 64, height: 64, fontSize: 24 }}
-            icon={<PhoneOutlined rotate={135} />}
-          />
-        </Tooltip>
+        {isVideoCall && availableCameras.length > 1 && (
+          <div className="flex flex-col items-center gap-1.5">
+            <Tooltip title="Switch camera">
+              <Button
+                shape="circle"
+                size="large"
+                onClick={switchCamera}
+                style={{
+                  width: 54,
+                  height: 54,
+                  fontSize: 22,
+                  background: "rgba(255,255,255,0.18)",
+                  borderColor: "transparent",
+                  color: "white",
+                }}
+                icon={<RetweetOutlined />}
+              />
+            </Tooltip>
+            <span className="text-[11px] text-gray-200">Flip</span>
+          </div>
+        )}
+
+        <div className="flex flex-col items-center gap-1.5">
+          <Tooltip title="End call">
+            <Button
+              shape="circle"
+              size="large"
+              danger
+              type="primary"
+              onClick={() => endCurrentCall("hangup")}
+              style={{ width: 58, height: 58, fontSize: 22 }}
+              icon={<PhoneOutlined rotate={135} />}
+            />
+          </Tooltip>
+          <span className="text-[11px] text-gray-200">End</span>
+        </div>
       </div>
     </div>
   );
