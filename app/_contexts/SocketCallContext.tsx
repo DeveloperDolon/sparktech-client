@@ -329,6 +329,11 @@ export const SocketCallProvider = ({
       setRemoteStream(remote);
 
       pc.ontrack = (event) => {
+        console.log("[WebRTC] Remote track received:", {
+          kind: event.track?.kind,
+          readyState: event.track?.readyState,
+          streamCount: event.streams?.length || 0,
+        });
         event.streams[0]?.getTracks().forEach((track) => {
           remote.addTrack(track);
         });
@@ -348,8 +353,16 @@ export const SocketCallProvider = ({
         }
       };
 
+      pc.onconnectionstatechange = () => {
+        console.log("WebRTC connection state:", pc.connectionState);
+        if (pc.connectionState === "failed") {
+          msgApi.error("WebRTC peer connection failed");
+        }
+      };
+
       pc.oniceconnectionstatechange = () => {
         const state = pc.iceConnectionState;
+        console.log("ICE connection state:", state);
         if (state === "connected" || state === "completed") {
           setCallStatus("connected");
           startDurationTimer();
@@ -615,25 +628,65 @@ export const SocketCallProvider = ({
 
     const socketUrl =
       process.env.NEXT_PUBLIC_SOCKET_URL || getApiBaseUrl();
+    const transports = (
+      process.env.NEXT_PUBLIC_SOCKET_TRANSPORTS || "websocket"
+    )
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean);
 
     const socket = io(socketUrl, {
+      path: "/socket.io/",
       auth: { token },
       withCredentials: true,
-      transports: ["websocket", "polling"],
+      transports,
       reconnection: true,
       reconnectionAttempts: Infinity,
       reconnectionDelay: 1000,
+      reconnectionDelayMax: 5000,
+      timeout: 20000,
     });
 
     socketRef.current = socket;
     setSocketState(socket);
 
     socket.on("connect", () => {
+      console.log("[Socket.IO] Connected:", socket.id);
       setIsConnected(true);
     });
 
-    socket.on("disconnect", () => {
+    socket.on("connect_error", (error: Error & { description?: unknown; context?: unknown }) => {
+      console.error("[Socket.IO] Connection failed:", {
+        message: error.message,
+        description: error.description,
+        context: error.context,
+      });
       setIsConnected(false);
+    });
+
+    socket.on("disconnect", (reason) => {
+      console.warn("[Socket.IO] Disconnected:", reason);
+      setIsConnected(false);
+    });
+
+    socket.io.on("reconnect_attempt", (attempt) => {
+      console.log("[Socket.IO] Reconnect attempt:", attempt);
+      if (typeof window !== "undefined") {
+        const latestToken = localStorage.getItem("accessToken");
+        socket.auth = { token: latestToken };
+      }
+    });
+
+    socket.io.on("reconnect", () => {
+      console.log("[Socket.IO] Reconnected successfully");
+      dispatch(
+        baseApi.util.invalidateTags([
+          "chatroom",
+          "friends",
+          "notifications",
+          "calls",
+        ]),
+      );
     });
 
     socket.on("getOnlineUsers", (data: { users: TUser[] }) => {
@@ -1043,6 +1096,9 @@ export const SocketCallProvider = ({
       timers.forEach((t) => clearTimeout(t));
       timers.clear();
       cleanupMediaAndPeer();
+      socket.io.off("reconnect_attempt");
+      socket.io.off("reconnect");
+      socket.removeAllListeners();
       socket.disconnect();
       socketRef.current = null;
       setSocketState(null);
